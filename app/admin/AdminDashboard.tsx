@@ -85,6 +85,7 @@ function label(value: string) { return value.replaceAll("_", " ").replace(/\b\w/
 
 export function AdminDashboard() {
   const [tab, setTab] = useState<Tab>("overview");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "inquiries") setTab("inquiries"); }, []);
   const [orders, setOrders] = useState<Order[]>([]);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
