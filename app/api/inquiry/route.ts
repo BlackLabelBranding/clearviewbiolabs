@@ -1,3 +1,4 @@
+import { Resend } from "resend";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { sendAdminPush } from "@/lib/push";
@@ -45,11 +46,24 @@ export async function POST(request: Request) {
   });
 
   if (error) return NextResponse.json({ error: "Inquiry could not be submitted" }, { status: 400 });
+  // Only use the verified inquiry recipient. Store data before independent notification attempts.
+  const inquiryId = data?.[0]?.inquiry_id;
+  const recipient = process.env.INQUIRY_NOTIFICATION_EMAIL;
+  const sender = process.env.INQUIRY_FROM_EMAIL;
+  if (inquiryId && recipient && sender && process.env.RESEND_API_KEY) {
+    try {
+      const response = await new Resend(process.env.RESEND_API_KEY).emails.send({
+        to: [recipient], from: sender, subject: "New Clear View website inquiry",
+        text: "A new inquiry is ready in the private inbox.\nhttps://www.clearviewbiolabs.com/form-fills\nReference: " + inquiryId
+      }, { idempotencyKey: "clearview-inquiry/" + inquiryId });
+      if (response.error) console.warn("Inquiry notification declined", inquiryId);
+    } catch { console.warn("Inquiry notification failed", inquiryId); }
+  } else console.warn("Inquiry email is not configured", inquiryId);
   await sendAdminPush({
     title: "New Clear View inquiry",
     body: `${firstName}${body.lastName ? ` ${String(body.lastName).trim()}` : ""}${body.subject ? ` — ${String(body.subject).trim()}` : ""}`,
     url: "/admin",
     tag: `inquiry-${data?.[0]?.inquiry_id || Date.now()}`,
-  });
+  }).catch(() => console.warn("Inquiry push failed", inquiryId));
   return NextResponse.json({ ok: true, inquiryId: data?.[0]?.inquiry_id || null });
 }
